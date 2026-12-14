@@ -1,0 +1,14 @@
+﻿__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+.env
+*.log
+pipelines-2.3.0/
+tmp_*.yaml
+workflowtasksets-*.yaml
+
+kfp-2.3.0.zip

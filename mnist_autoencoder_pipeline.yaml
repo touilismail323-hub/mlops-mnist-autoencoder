@@ -1,0 +1,208 @@
+# PIPELINE DEFINITION
+# Name: mnist-autoencoder-pipeline
+# Description: Starter KFP v2 pipeline for mlops-mnist-autoencoder
+# Inputs:
+#    epochs: int [Default: 3.0]
+#    latent_dim: int [Default: 32.0]
+#    samples: int [Default: 2000.0]
+components:
+  comp-prep-data:
+    executorLabel: exec-prep-data
+    inputDefinitions:
+      parameters:
+        samples:
+          defaultValue: 2000.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-report-result:
+    executorLabel: exec-report-result
+    inputDefinitions:
+      parameters:
+        final_loss:
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-train-autoencoder:
+    executorLabel: exec-train-autoencoder
+    inputDefinitions:
+      parameters:
+        data_summary:
+          parameterType: STRING
+        epochs:
+          defaultValue: 3.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+        latent_dim:
+          defaultValue: 32.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: NUMBER_DOUBLE
+deploymentSpec:
+  executors:
+    exec-prep-data:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - prep_data
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef prep_data(samples: int = 2000) -> str:\n    return f\"Prepared\
+          \ {samples} MNIST samples for Autoencoder training.\"\n\n"
+        image: python:3.10-slim
+    exec-report-result:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - report_result
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef report_result(final_loss: float) -> str:\n    msg = f\"Autoencoder\
+          \ pipeline finished successfully with loss={final_loss}\"\n    print(msg)\n\
+          \    return msg\n\n"
+        image: python:3.10-slim
+    exec-train-autoencoder:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_autoencoder
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_autoencoder(data_summary: str, epochs: int = 3, latent_dim:\
+          \ int = 32) -> float:\n    loss = round(0.28 / (1 + 0.25 * epochs) + (32\
+          \ / max(latent_dim, 8)) * 0.01, 4)\n    print(data_summary)\n    print(f\"\
+          Training Autoencoder (latent_dim={latent_dim}, epochs={epochs}) -> final_loss={loss}\"\
+          )\n    return float(loss)\n\n"
+        image: python:3.10-slim
+pipelineInfo:
+  description: Starter KFP v2 pipeline for mlops-mnist-autoencoder
+  name: mnist-autoencoder-pipeline
+root:
+  dag:
+    tasks:
+      prep-data:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-prep-data
+        inputs:
+          parameters:
+            samples:
+              componentInputParameter: samples
+        taskInfo:
+          name: prep-data
+      report-result:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-report-result
+        dependentTasks:
+        - train-autoencoder
+        inputs:
+          parameters:
+            final_loss:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: train-autoencoder
+        taskInfo:
+          name: report-result
+      train-autoencoder:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-autoencoder
+        dependentTasks:
+        - prep-data
+        inputs:
+          parameters:
+            data_summary:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: prep-data
+            epochs:
+              componentInputParameter: epochs
+            latent_dim:
+              componentInputParameter: latent_dim
+        taskInfo:
+          name: train-autoencoder
+  inputDefinitions:
+    parameters:
+      epochs:
+        defaultValue: 3.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      latent_dim:
+        defaultValue: 32.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      samples:
+        defaultValue: 2000.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.3.0

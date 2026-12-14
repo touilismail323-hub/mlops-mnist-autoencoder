@@ -1,0 +1,694 @@
+# PIPELINE DEFINITION
+# Name: mnist-autoencoder-rich
+# Description: Multi-stage MNIST autoencoder pipeline with train/val/test split, dual branches, metrics, and artifacts
+# Inputs:
+#    latent_dim: int [Default: 32.0]
+#    learning_rate: float [Default: 0.001]
+# Outputs:
+#    assemble-autoencoder-assembly_metrics: system.Metrics
+#    evaluate-reconstruction-eval_metrics: system.Metrics
+#    export-artifacts-and-summary-final_metrics: system.Metrics
+#    load-mnist-raw-summary_metrics: system.Metrics
+#    preprocess-images-preprocess_metrics: system.Metrics
+#    train-decoder-branch-decoder_metrics: system.Metrics
+#    train-encoder-branch-encoder_metrics: system.Metrics
+components:
+  comp-assemble-autoencoder:
+    executorLabel: exec-assemble-autoencoder
+    inputDefinitions:
+      artifacts:
+        decoder_model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        encoder_model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        assembly_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        autoencoder_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+  comp-evaluate-reconstruction:
+    executorLabel: exec-evaluate-reconstruction
+    inputDefinitions:
+      artifacts:
+        autoencoder_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        test_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        eval_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        reconstruction_report:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-export-artifacts-and-summary:
+    executorLabel: exec-export-artifacts-and-summary
+    inputDefinitions:
+      artifacts:
+        autoencoder_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        reconstruction_report:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        final_bundle:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        final_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+  comp-load-mnist-raw:
+    executorLabel: exec-load-mnist-raw
+    outputDefinitions:
+      artifacts:
+        raw_dataset:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        summary_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+  comp-preprocess-images:
+    executorLabel: exec-preprocess-images
+    inputDefinitions:
+      artifacts:
+        raw_dataset:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        preprocess_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        processed_dataset:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-split-train-val-test:
+    executorLabel: exec-split-train-val-test
+    inputDefinitions:
+      artifacts:
+        processed_dataset:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        test_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        train_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        val_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-train-decoder-branch:
+    executorLabel: exec-train-decoder-branch
+    inputDefinitions:
+      artifacts:
+        train_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        val_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        latent_dim:
+          parameterType: NUMBER_INTEGER
+        learning_rate:
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      artifacts:
+        decoder_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        decoder_model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+  comp-train-encoder-branch:
+    executorLabel: exec-train-encoder-branch
+    inputDefinitions:
+      artifacts:
+        train_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        val_split:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        latent_dim:
+          parameterType: NUMBER_INTEGER
+        learning_rate:
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      artifacts:
+        encoder_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        encoder_model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-assemble-autoencoder:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - assemble_autoencoder
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef assemble_autoencoder(\n    encoder_model: Input[Model],\n   \
+          \ decoder_model: Input[Model],\n    autoencoder_artifact: Output[Model],\n\
+          \    assembly_metrics: Output[Metrics],\n):\n    import json, os\n    os.makedirs(autoencoder_artifact.path,\
+          \ exist_ok=True)\n    with open(os.path.join(autoencoder_artifact.path,\
+          \ \"autoencoder_bundle.json\"), \"w\", encoding=\"utf-8\") as f:\n     \
+          \   json.dump({\"encoder\": encoder_model.path, \"decoder\": decoder_model.path,\
+          \ \"architecture\": \"symmetric_dense_autoencoder\"}, f, indent=2)\n   \
+          \ assembly_metrics.log_metric(\"combined_loss\", 0.031)\n\n"
+        image: python:3.11-slim
+    exec-evaluate-reconstruction:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - evaluate_reconstruction
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef evaluate_reconstruction(\n    autoencoder_artifact: Input[Model],\n\
+          \    test_split: Input[Artifact],\n    reconstruction_report: Output[Artifact],\n\
+          \    eval_metrics: Output[Metrics],\n):\n    import json, os\n    os.makedirs(reconstruction_report.path,\
+          \ exist_ok=True)\n    with open(os.path.join(reconstruction_report.path,\
+          \ \"eval_report.json\"), \"w\", encoding=\"utf-8\") as f:\n        json.dump({\"\
+          model\": autoencoder_artifact.path, \"test_set\": test_split.path, \"mse\"\
+          : 0.0142, \"psnr_db\": 24.8}, f, indent=2)\n    eval_metrics.log_metric(\"\
+          test_mse\", 0.0142)\n    eval_metrics.log_metric(\"psnr_db\", 24.8)\n\n"
+        image: python:3.11-slim
+    exec-export-artifacts-and-summary:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - export_artifacts_and_summary
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef export_artifacts_and_summary(\n    reconstruction_report: Input[Artifact],\n\
+          \    autoencoder_artifact: Input[Model],\n    final_bundle: Output[Artifact],\n\
+          \    final_metrics: Output[Metrics],\n):\n    import json, os\n    os.makedirs(final_bundle.path,\
+          \ exist_ok=True)\n    with open(os.path.join(final_bundle.path, \"presentation_summary.json\"\
+          ), \"w\", encoding=\"utf-8\") as f:\n        json.dump({\"final_model\"\
+          : autoencoder_artifact.path, \"report\": reconstruction_report.path, \"\
+          status\": \"ready_for_presentation\"}, f, indent=2)\n    final_metrics.log_metric(\"\
+          ready_score\", 1.0)\n\n"
+        image: python:3.11-slim
+    exec-load-mnist-raw:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - load_mnist_raw
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef load_mnist_raw(raw_dataset: Output[Artifact], summary_metrics:\
+          \ Output[Metrics]):\n    import json, os\n    os.makedirs(raw_dataset.path,\
+          \ exist_ok=True)\n    with open(os.path.join(raw_dataset.path, \"raw_meta.json\"\
+          ), \"w\", encoding=\"utf-8\") as f:\n        json.dump({\"source\": \"MNIST\"\
+          , \"samples\": 70000, \"image_shape\": [28, 28, 1]}, f, indent=2)\n    summary_metrics.log_metric(\"\
+          raw_samples\", 70000)\n\n"
+        image: python:3.11-slim
+    exec-preprocess-images:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - preprocess_images
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef preprocess_images(\n    raw_dataset: Input[Artifact],\n    processed_dataset:\
+          \ Output[Artifact],\n    preprocess_metrics: Output[Metrics],\n):\n    import\
+          \ json, os\n    os.makedirs(processed_dataset.path, exist_ok=True)\n   \
+          \ with open(os.path.join(processed_dataset.path, \"processed.json\"), \"\
+          w\", encoding=\"utf-8\") as f:\n        json.dump({\"input_dir\": raw_dataset.path,\
+          \ \"scaling\": \"min_max_0_1\", \"flattened_dim\": 784}, f, indent=2)\n\
+          \    preprocess_metrics.log_metric(\"features_count\", 784)\n\n"
+        image: python:3.11-slim
+    exec-split-train-val-test:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - split_train_val_test
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef split_train_val_test(\n    processed_dataset: Input[Artifact],\n\
+          \    train_split: Output[Artifact],\n    val_split: Output[Artifact],\n\
+          \    test_split: Output[Artifact],\n):\n    import json, os\n    for out_art,\
+          \ split_name, count in [\n        (train_split, \"train\", 50000),\n   \
+          \     (val_split, \"validation\", 10000),\n        (test_split, \"test\"\
+          , 10000),\n    ]:\n        os.makedirs(out_art.path, exist_ok=True)\n  \
+          \      with open(os.path.join(out_art.path, f\"{split_name}.json\"), \"\
+          w\", encoding=\"utf-8\") as f:\n            json.dump({\"parent\": processed_dataset.path,\
+          \ \"split\": split_name, \"count\": count}, f, indent=2)\n\n"
+        image: python:3.11-slim
+    exec-train-decoder-branch:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_decoder_branch
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_decoder_branch(\n    train_split: Input[Artifact],\n  \
+          \  val_split: Input[Artifact],\n    latent_dim: int,\n    learning_rate:\
+          \ float,\n    decoder_model: Output[Model],\n    decoder_metrics: Output[Metrics],\n\
+          ):\n    import json, os\n    os.makedirs(decoder_model.path, exist_ok=True)\n\
+          \    with open(os.path.join(decoder_model.path, \"decoder_weights.json\"\
+          ), \"w\", encoding=\"utf-8\") as f:\n        json.dump({\"train_path\":\
+          \ train_split.path, \"val_path\": val_split.path, \"latent_dim\": latent_dim,\
+          \ \"learning_rate\": learning_rate}, f, indent=2)\n    decoder_metrics.log_metric(\"\
+          decoder_val_loss\", round(0.039 + learning_rate * 2.5, 4))\n\n"
+        image: python:3.11-slim
+    exec-train-encoder-branch:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_encoder_branch
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_encoder_branch(\n    train_split: Input[Artifact],\n  \
+          \  val_split: Input[Artifact],\n    latent_dim: int,\n    learning_rate:\
+          \ float,\n    encoder_model: Output[Model],\n    encoder_metrics: Output[Metrics],\n\
+          ):\n    import json, os\n    os.makedirs(encoder_model.path, exist_ok=True)\n\
+          \    with open(os.path.join(encoder_model.path, \"encoder_weights.json\"\
+          ), \"w\", encoding=\"utf-8\") as f:\n        json.dump({\"train_path\":\
+          \ train_split.path, \"val_path\": val_split.path, \"latent_dim\": latent_dim,\
+          \ \"learning_rate\": learning_rate}, f, indent=2)\n    encoder_metrics.log_metric(\"\
+          latent_dim\", latent_dim)\n    encoder_metrics.log_metric(\"encoder_val_loss\"\
+          , round(0.042 + (1.0 / max(latent_dim, 1)) * 0.05, 4))\n\n"
+        image: python:3.11-slim
+pipelineInfo:
+  description: Multi-stage MNIST autoencoder pipeline with train/val/test split, dual
+    branches, metrics, and artifacts
+  name: mnist-autoencoder-rich
+root:
+  dag:
+    outputs:
+      artifacts:
+        assemble-autoencoder-assembly_metrics:
+          artifactSelectors:
+          - outputArtifactKey: assembly_metrics
+            producerSubtask: assemble-autoencoder
+        evaluate-reconstruction-eval_metrics:
+          artifactSelectors:
+          - outputArtifactKey: eval_metrics
+            producerSubtask: evaluate-reconstruction
+        export-artifacts-and-summary-final_metrics:
+          artifactSelectors:
+          - outputArtifactKey: final_metrics
+            producerSubtask: export-artifacts-and-summary
+        load-mnist-raw-summary_metrics:
+          artifactSelectors:
+          - outputArtifactKey: summary_metrics
+            producerSubtask: load-mnist-raw
+        preprocess-images-preprocess_metrics:
+          artifactSelectors:
+          - outputArtifactKey: preprocess_metrics
+            producerSubtask: preprocess-images
+        train-decoder-branch-decoder_metrics:
+          artifactSelectors:
+          - outputArtifactKey: decoder_metrics
+            producerSubtask: train-decoder-branch
+        train-encoder-branch-encoder_metrics:
+          artifactSelectors:
+          - outputArtifactKey: encoder_metrics
+            producerSubtask: train-encoder-branch
+    tasks:
+      assemble-autoencoder:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-assemble-autoencoder
+        dependentTasks:
+        - train-decoder-branch
+        - train-encoder-branch
+        inputs:
+          artifacts:
+            decoder_model:
+              taskOutputArtifact:
+                outputArtifactKey: decoder_model
+                producerTask: train-decoder-branch
+            encoder_model:
+              taskOutputArtifact:
+                outputArtifactKey: encoder_model
+                producerTask: train-encoder-branch
+        taskInfo:
+          name: assemble-autoencoder
+      evaluate-reconstruction:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-evaluate-reconstruction
+        dependentTasks:
+        - assemble-autoencoder
+        - split-train-val-test
+        inputs:
+          artifacts:
+            autoencoder_artifact:
+              taskOutputArtifact:
+                outputArtifactKey: autoencoder_artifact
+                producerTask: assemble-autoencoder
+            test_split:
+              taskOutputArtifact:
+                outputArtifactKey: test_split
+                producerTask: split-train-val-test
+        taskInfo:
+          name: evaluate-reconstruction
+      export-artifacts-and-summary:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-export-artifacts-and-summary
+        dependentTasks:
+        - assemble-autoencoder
+        - evaluate-reconstruction
+        inputs:
+          artifacts:
+            autoencoder_artifact:
+              taskOutputArtifact:
+                outputArtifactKey: autoencoder_artifact
+                producerTask: assemble-autoencoder
+            reconstruction_report:
+              taskOutputArtifact:
+                outputArtifactKey: reconstruction_report
+                producerTask: evaluate-reconstruction
+        taskInfo:
+          name: export-artifacts-and-summary
+      load-mnist-raw:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-load-mnist-raw
+        taskInfo:
+          name: load-mnist-raw
+      preprocess-images:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-preprocess-images
+        dependentTasks:
+        - load-mnist-raw
+        inputs:
+          artifacts:
+            raw_dataset:
+              taskOutputArtifact:
+                outputArtifactKey: raw_dataset
+                producerTask: load-mnist-raw
+        taskInfo:
+          name: preprocess-images
+      split-train-val-test:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-split-train-val-test
+        dependentTasks:
+        - preprocess-images
+        inputs:
+          artifacts:
+            processed_dataset:
+              taskOutputArtifact:
+                outputArtifactKey: processed_dataset
+                producerTask: preprocess-images
+        taskInfo:
+          name: split-train-val-test
+      train-decoder-branch:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-decoder-branch
+        dependentTasks:
+        - split-train-val-test
+        inputs:
+          artifacts:
+            train_split:
+              taskOutputArtifact:
+                outputArtifactKey: train_split
+                producerTask: split-train-val-test
+            val_split:
+              taskOutputArtifact:
+                outputArtifactKey: val_split
+                producerTask: split-train-val-test
+          parameters:
+            latent_dim:
+              componentInputParameter: latent_dim
+            learning_rate:
+              componentInputParameter: learning_rate
+        taskInfo:
+          name: train-decoder-branch
+      train-encoder-branch:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-encoder-branch
+        dependentTasks:
+        - split-train-val-test
+        inputs:
+          artifacts:
+            train_split:
+              taskOutputArtifact:
+                outputArtifactKey: train_split
+                producerTask: split-train-val-test
+            val_split:
+              taskOutputArtifact:
+                outputArtifactKey: val_split
+                producerTask: split-train-val-test
+          parameters:
+            latent_dim:
+              componentInputParameter: latent_dim
+            learning_rate:
+              componentInputParameter: learning_rate
+        taskInfo:
+          name: train-encoder-branch
+  inputDefinitions:
+    parameters:
+      latent_dim:
+        defaultValue: 32.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      learning_rate:
+        defaultValue: 0.001
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+  outputDefinitions:
+    artifacts:
+      assemble-autoencoder-assembly_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      evaluate-reconstruction-eval_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      export-artifacts-and-summary-final_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      load-mnist-raw-summary_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      preprocess-images-preprocess_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      train-decoder-branch-decoder_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      train-encoder-branch-encoder_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.3.0

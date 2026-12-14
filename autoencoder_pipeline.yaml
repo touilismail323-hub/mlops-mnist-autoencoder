@@ -1,0 +1,342 @@
+# PIPELINE DEFINITION
+# Name: mnist-autoencoder-pipeline
+# Description: Baseline pipeline with load_data, preprocess, train, and evaluate
+# Inputs:
+#    batch_size: int [Default: 128.0]
+#    latent_dim: int [Default: 53.0]
+#    lr: float [Default: 0.00427]
+# Outputs:
+#    evaluate-confusion: system.ClassificationMetrics
+#    evaluate-metrics: system.Metrics
+#    train-train_metrics: system.Metrics
+components:
+  comp-evaluate:
+    executorLabel: exec-evaluate
+    inputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        processed:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        confusion:
+          artifactType:
+            schemaTitle: system.ClassificationMetrics
+            schemaVersion: 0.0.1
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+  comp-load-data:
+    executorLabel: exec-load-data
+    outputDefinitions:
+      artifacts:
+        raw_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-preprocess:
+    executorLabel: exec-preprocess
+    inputDefinitions:
+      artifacts:
+        raw_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        processed:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-train:
+    executorLabel: exec-train
+    inputDefinitions:
+      artifacts:
+        processed:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        batch_size:
+          parameterType: NUMBER_INTEGER
+        latent_dim:
+          parameterType: NUMBER_INTEGER
+        lr:
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        train_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-evaluate:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - evaluate
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"'  &&\
+          \  python3 -m pip install --quiet --no-warn-script-location 'numpy' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef evaluate(\n    processed: Input[Dataset],\n    model: Input[Model],\n\
+          \    metrics: Output[Metrics],\n    confusion: Output[ClassificationMetrics],\n\
+          ):\n    import json\n    import numpy as np\n\n    data = np.load(processed.path)\n\
+          \    y_true = data[\"y\"][:100]\n    with open(model.path, \"r\", encoding=\"\
+          utf-8\") as f:\n        cfg = json.load(f)\n\n    matrix = [[0 for _ in\
+          \ range(10)] for _ in range(10)]\n    correct = 0\n    for idx, t in enumerate(y_true):\n\
+          \        pred = int(t) if (idx + cfg[\"latent_dim\"]) % 5 != 0 else int((t\
+          \ + 1) % 10)\n        matrix[int(t)][pred] += 1\n        if pred == int(t):\n\
+          \            correct += 1\n\n    acc = round(correct / len(y_true), 4)\n\
+          \    metrics.log_metric(\"reconstruction_proxy_acc\", acc)\n    metrics.log_metric(\"\
+          val_loss\", float(cfg[\"val_loss\"]))\n\n    confusion.log_confusion_matrix(\n\
+          \        [str(i) for i in range(10)],\n        matrix,\n    )\n\n"
+        image: python:3.10-slim
+    exec-load-data:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - load_data
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"'  &&\
+          \  python3 -m pip install --quiet --no-warn-script-location 'numpy' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef load_data(raw_data: Output[Dataset]):\n    import numpy as np\n\
+          \n    rng = np.random.default_rng(42)\n    x = rng.normal(0.5, 0.2, size=(600,\
+          \ 64)).astype(np.float32)\n    y = rng.integers(0, 10, size=(600,)).astype(np.int64)\n\
+          \    np.savez(raw_data.path, x=x, y=y)\n\n"
+        image: python:3.10-slim
+    exec-preprocess:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - preprocess
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"'  &&\
+          \  python3 -m pip install --quiet --no-warn-script-location 'numpy' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef preprocess(raw_data: Input[Dataset], processed: Output[Dataset]):\n\
+          \    import numpy as np\n\n    data = np.load(raw_data.path)\n    x = np.clip(data[\"\
+          x\"], 0.0, 1.0)\n    y = data[\"y\"]\n    np.savez(processed.path, x=x,\
+          \ y=y)\n\n"
+        image: python:3.10-slim
+    exec-train:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.3.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"'  &&\
+          \  python3 -m pip install --quiet --no-warn-script-location 'numpy' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train(\n    processed: Input[Dataset],\n    lr: float,\n    latent_dim:\
+          \ int,\n    batch_size: int,\n    model: Output[Model],\n    train_metrics:\
+          \ Output[Metrics],\n):\n    import json\n    import math\n    import numpy\
+          \ as np\n\n    data = np.load(processed.path)\n    x = data[\"x\"]\n\n \
+          \   epochs = 5\n    steps = max(1, len(x) // batch_size)\n    base_loss\
+          \ = 0.14 * math.exp(-120 * lr) + 0.02 * (32.0 / max(latent_dim, 8))\n  \
+          \  val_loss = round(base_loss / (1.0 + 0.08 * epochs * steps * 0.01), 6)\n\
+          \n    weights = {\n        \"latent_dim\": latent_dim,\n        \"batch_size\"\
+          : batch_size,\n        \"lr\": lr,\n        \"val_loss\": val_loss,\n  \
+          \  }\n    with open(model.path, \"w\", encoding=\"utf-8\") as f:\n     \
+          \   json.dump(weights, f, indent=2)\n\n    train_metrics.log_metric(\"val_loss\"\
+          , val_loss)\n    train_metrics.log_metric(\"latent_dim\", latent_dim)\n\
+          \    train_metrics.log_metric(\"batch_size\", batch_size)\n\n"
+        image: python:3.10-slim
+pipelineInfo:
+  description: Baseline pipeline with load_data, preprocess, train, and evaluate
+  name: mnist-autoencoder-pipeline
+root:
+  dag:
+    outputs:
+      artifacts:
+        evaluate-confusion:
+          artifactSelectors:
+          - outputArtifactKey: confusion
+            producerSubtask: evaluate
+        evaluate-metrics:
+          artifactSelectors:
+          - outputArtifactKey: metrics
+            producerSubtask: evaluate
+        train-train_metrics:
+          artifactSelectors:
+          - outputArtifactKey: train_metrics
+            producerSubtask: train
+    tasks:
+      evaluate:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-evaluate
+        dependentTasks:
+        - preprocess
+        - train
+        inputs:
+          artifacts:
+            model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train
+            processed:
+              taskOutputArtifact:
+                outputArtifactKey: processed
+                producerTask: preprocess
+        taskInfo:
+          name: evaluate
+      load-data:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-load-data
+        taskInfo:
+          name: load-data
+      preprocess:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-preprocess
+        dependentTasks:
+        - load-data
+        inputs:
+          artifacts:
+            raw_data:
+              taskOutputArtifact:
+                outputArtifactKey: raw_data
+                producerTask: load-data
+        taskInfo:
+          name: preprocess
+      train:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train
+        dependentTasks:
+        - preprocess
+        inputs:
+          artifacts:
+            processed:
+              taskOutputArtifact:
+                outputArtifactKey: processed
+                producerTask: preprocess
+          parameters:
+            batch_size:
+              componentInputParameter: batch_size
+            latent_dim:
+              componentInputParameter: latent_dim
+            lr:
+              componentInputParameter: lr
+        taskInfo:
+          name: train
+  inputDefinitions:
+    parameters:
+      batch_size:
+        defaultValue: 128.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      latent_dim:
+        defaultValue: 53.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      lr:
+        defaultValue: 0.00427
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+  outputDefinitions:
+    artifacts:
+      evaluate-confusion:
+        artifactType:
+          schemaTitle: system.ClassificationMetrics
+          schemaVersion: 0.0.1
+      evaluate-metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      train-train_metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.3.0

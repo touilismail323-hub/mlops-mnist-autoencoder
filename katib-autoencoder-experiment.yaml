@@ -1,0 +1,66 @@
+﻿apiVersion: kubeflow.org/v1beta1
+kind: Experiment
+metadata:
+  name: mnist-autoencoder-hpo
+  namespace: kubeflow
+spec:
+  objective:
+    type: minimize
+    goal: 0.01
+    objectiveMetricName: val_loss
+  algorithm:
+    algorithmName: random
+  parallelTrialCount: 2
+  maxTrialCount: 4
+  maxFailedTrialCount: 2
+  metricsCollectorSpec:
+    collector:
+      kind: File
+    source:
+      fileSystemPath:
+        path: /tmp/katib/metrics.log
+        kind: File
+  parameters:
+    - name: lr
+      parameterType: double
+      feasibleSpace:
+        min: "0.0005"
+        max: "0.005"
+    - name: latent_dim
+      parameterType: int
+      feasibleSpace:
+        min: "16"
+        max: "64"
+    - name: batch_size
+      parameterType: categorical
+      feasibleSpace:
+        list:
+          - "64"
+          - "128"
+  trialTemplate:
+    primaryContainerName: autoencoder
+    trialParameters:
+      - name: learningRate
+        description: Learning rate for optimizer
+        reference: lr
+      - name: latentDim
+        description: Latent dimension size
+        reference: latent_dim
+      - name: batchSize
+        description: Batch size
+        reference: batch_size
+    trialSpec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            shareProcessNamespace: true
+            containers:
+              - name: autoencoder
+                image: python:3.10-slim
+                command:
+                  - "sh"
+                  - "-c"
+                  - "mkdir -p /tmp/katib; python3 -c \"import math, os, random; lr=float('${trialParameters.learningRate}'); lat=int('${trialParameters.latentDim}'); bs=int('${trialParameters.batchSize}'); loss=0.12*math.exp(-150*lr)+0.025*(32.0/max(lat,8))+0.004*(bs/128.0)+random.uniform(0.001,0.005); f=open('/tmp/katib/metrics.log','w'); [ (lambda cur: (print(f'val_loss={cur}', flush=True), f.write(f'val_loss={cur}\\n'))) (round(loss/(0.6+0.2*s),6)) for s in range(1,4) ]; f.close()\"; sleep 15"
+            restartPolicy: Never

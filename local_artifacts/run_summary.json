@@ -1,0 +1,11 @@
+{
+  "timestamp_utc": "2026-12-14T13:11:48.400856+00:00",
+  "tag": "exp2-lat16-lr008",
+  "lr": 0.08,
+  "latent_dim": 16,
+  "batch_size": 32,
+  "val_loss": 0.118287,
+  "latent_norm_mean": 2.193567,
+  "reconstruction_mse": 0.118911,
+  "latent_nearest_centroid_acc": 0.8133
+}

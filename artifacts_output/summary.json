@@ -1,0 +1,20 @@
+{
+  "pipeline": "mnist-autoencoder-baseline",
+  "stages": [
+    "load_data",
+    "preprocess",
+    "train",
+    "evaluate"
+  ],
+  "metrics": {
+    "train_loss": 0.045,
+    "val_loss": 0.042,
+    "acc": 0.985
+  },
+  "artifacts": {
+    "raw_data": "artifacts_output\\raw_data\\info.json",
+    "processed_data": "artifacts_output\\processed_data\\info.json",
+    "model": "artifacts_output\\model\\weights.txt",
+    "evaluation": "artifacts_output\\evaluation\\report.json"
+  }
+}

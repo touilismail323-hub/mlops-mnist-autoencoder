@@ -1,0 +1,4 @@
+timestamp_utc,tag,lr,latent_dim,batch_size,val_loss,reconstruction_mse,latent_nearest_centroid_acc
+2026-12-14T13:06:55.677090+00:00,baseline-prev,0.00427,53,128,0.094432,,0.8
+2026-12-14T13:11:42.876849+00:00,exp1-lat32-lr005,0.05,32,64,0.171079,0.173448,0.9333
+2026-12-14T13:11:48.400856+00:00,exp2-lat16-lr008,0.08,16,32,0.118287,0.118911,0.8133

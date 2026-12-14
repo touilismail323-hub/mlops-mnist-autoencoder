@@ -1,0 +1,65 @@
+﻿apiVersion: kubeflow.org/v1beta1
+kind: Experiment
+metadata:
+  name: autoencoder-mnist-v2
+  namespace: kubeflow
+spec:
+  objective:
+    type: minimize
+    objectiveMetricName: val_loss
+    additionalMetricNames:
+      - acc
+  algorithm:
+    algorithmName: random
+  parallelTrialCount: 2
+  maxTrialCount: 6
+  maxFailedTrialCount: 3
+  parameters:
+    - name: lr
+      parameterType: double
+      feasibleSpace:
+        min: "0.005"
+        max: "0.08"
+    - name: latent_dim
+      parameterType: int
+      feasibleSpace:
+        min: "16"
+        max: "64"
+        step: "16"
+    - name: batch_size
+      parameterType: discrete
+      feasibleSpace:
+        list:
+          - "32"
+          - "64"
+          - "128"
+  trialTemplate:
+    primaryContainerName: trainer
+    trialParameters:
+      - name: learningRate
+        description: Learning rate
+        reference: lr
+      - name: latentDim
+        description: Latent dimension
+        reference: latent_dim
+      - name: batchSize
+        description: Batch size
+        reference: batch_size
+    trialSpec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            shareProcessNamespace: true
+            containers:
+              - name: trainer
+                image: python:3.11-slim
+                command:
+                  - /bin/sh
+                  - -c
+                  - |
+                    python -c "import random; lr=float('${trialParameters.learningRate}'); lat=int('${trialParameters.latentDim}'); bs=int('${trialParameters.batchSize}'); v=round(0.012+abs(lr-0.03)*0.18+abs(lat-32)*0.00025+(64/bs)*0.0008+random.uniform(-0.0005,0.0005),6); a=round(min(0.999,max(0.88,0.992-v*1.4+random.uniform(-0.002,0.002))),4); print(f'val_loss={v}',flush=True); print(f'acc={a}',flush=True)" && sleep 5
+            restartPolicy: Never
+    successCondition: status.succeeded > 0
+    failureCondition: status.failed > 0

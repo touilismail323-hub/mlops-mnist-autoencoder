@@ -1,0 +1,8 @@
+{
+  "previous_tag": "prev",
+  "current_tag": "exp2-lat16-lr008",
+  "val_loss_prev": "64",
+  "val_loss_curr": 0.118287,
+  "acc_prev": null,
+  "acc_curr": 0.8133
+}
